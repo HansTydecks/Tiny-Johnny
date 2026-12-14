@@ -177,7 +177,8 @@ export function buildFinfet(_ctx: BuildCtx, mode: 'nand' | 'sram', seed: number)
     root.add(gA, gB, spA, spB);
     // Kanal-Leuchten (leitender Transistor)
     const chan = (x: number, zs: number[], col: number) => {
-      const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+      m.userData.fade = 0;
       const g = new THREE.Group();
       for (const z of zs) {
         const c = new THREE.Mesh(box, m);
@@ -270,11 +271,11 @@ export function buildFinfet(_ctx: BuildCtx, mode: 'nand' | 'sram', seed: number)
       inB.emissiveIntensity = glowB.emissiveIntensity * 0.8;
       yMat.emissiveIntensity = ease(yMat.emissiveIntensity, state.y ? 1.3 : 0);
       (yM1.material as THREE.MeshStandardMaterial).emissiveIntensity = yMat.emissiveIntensity;
-      const vis = f.alpha;
-      cNA.opacity = ease(cNA.opacity, state.a ? 0.32 * vis : 0);
-      cNB.opacity = ease(cNB.opacity, state.b ? 0.32 * vis : 0);
-      cPA.opacity = ease(cPA.opacity, !state.a ? 0.3 * vis : 0);
-      cPB.opacity = ease(cPB.opacity, !state.b ? 0.3 * vis : 0);
+      // ScaleEngine multiplies material fade by the layer opacity.
+      cNA.userData.fade = ease(cNA.userData.fade, state.a ? 0.32 : 0);
+      cNB.userData.fade = ease(cNB.userData.fade, state.b ? 0.32 : 0);
+      cPA.userData.fade = ease(cPA.userData.fade, !state.a ? 0.3 : 0);
+      cPB.userData.fade = ease(cPB.userData.fade, !state.b ? 0.3 : 0);
       // Pulse: Elektronen (NMOS-Pfad) bzw. Löcher (PMOS-Pfad)
       if (pulse >= 0) {
         pulse += f.dt * 0.9;
@@ -378,8 +379,8 @@ export function buildFinfet(_ctx: BuildCtx, mode: 'nand' | 'sram', seed: number)
   });
 
   // Abheben der oberen Lagen
-  const zM1 = -6.35;
-  const zM0 = -6.62;
+  const zM1 = mode === 'nand' ? -5.88 : -6.35;
+  const zM0 = mode === 'nand' ? -6.08 : -6.62;
   anims.push((f) => {
     const a1 = smoothstep(zM1 - 0.25, zM1 + 0.05, f.z);
     const a0 = smoothstep(zM0 - 0.25, zM0 + 0.05, f.z);
@@ -387,11 +388,12 @@ export function buildFinfet(_ctx: BuildCtx, mode: 'nand' | 'sram', seed: number)
     m1Mesh.position.y = (1 - a1) * 30;
     setFade(m0Mesh, a0);
     setFade(v0Mesh, a0);
+    v0Mesh.visible = a0 > 0.01;
     m0Mesh.position.y = (1 - a0) * 20;
     v0Mesh.position.y = m0Mesh.position.y;
     vi.update?.(f.t, f.dt);
     dn.update?.(f.t, f.dt);
-    setFade(vi.obj, a1);
+    setFade(vi.obj, smoothstep(-6.6, -6.3, f.z));
   });
 
   const pickPlane = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshBasicMaterial({ visible: false }));

@@ -175,7 +175,7 @@ export function drawPcb(g: CanvasRenderingContext2D, x0: number, z0: number, x1:
   const X = (x: number) => (x - x0) * sx;
   const Z = (z: number) => (z - z0) * sz;
   const col = mode === 'color';
-  g.fillStyle = col ? '#15171b' : '#a8a8a8';
+  g.fillStyle = col ? '#05272e' : '#a8a8a8';
   g.fillRect(0, 0, w, h);
 
   if (micro > 0 && col) {
@@ -210,7 +210,7 @@ export function drawPcb(g: CanvasRenderingContext2D, x0: number, z0: number, x1:
   }
 
   // Kupferflächen
-  g.fillStyle = col ? '#1b1e23' : '#9a9a9a';
+  g.fillStyle = col ? '#08393f' : '#9a9a9a';
   for (const p of POURS) {
     g.beginPath();
     p.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
@@ -226,14 +226,14 @@ export function drawPcb(g: CanvasRenderingContext2D, x0: number, z0: number, x1:
     if (lw < 0.25 && !micro) {
       g.globalAlpha = Math.max(0.15, lw * 3);
     }
-    g.strokeStyle = col ? '#272c34' : '#707070';
+    g.strokeStyle = col ? '#226368' : '#707070';
     g.lineWidth = Math.max(0.6, lw);
     g.beginPath();
     tr.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
     g.stroke();
     if (col && lw > 3) {
       // Lichtkante auf dicken Bahnen (die Lötstoppfarbe wölbt sich über dem Kupfer)
-      g.strokeStyle = '#30363f';
+      g.strokeStyle = '#368586';
       g.lineWidth = lw * 0.45;
       g.stroke();
     }
@@ -244,7 +244,7 @@ export function drawPcb(g: CanvasRenderingContext2D, x0: number, z0: number, x1:
   for (const [x, z, r] of VIAS) {
     const rr = r * sx;
     if (rr < 0.4) continue;
-    g.fillStyle = col ? '#2b3038' : '#666';
+    g.fillStyle = col ? '#ba9254' : '#666';
     g.beginPath();
     g.arc(X(x), Z(z), rr, 0, Math.PI * 2);
     g.fill();

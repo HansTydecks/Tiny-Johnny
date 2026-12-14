@@ -45,7 +45,7 @@ export const HDD_ARM_ANGLE = (() => {
   return (lo + hi) / 2;
 })();
 export const hddHeadAt = (a: number): [number, number] => [HDD_PIVOT.x - Math.sin(a) * HDD_ARM_LEN, HDD_PIVOT.z - Math.cos(a) * HDD_ARM_LEN];
-export const HDD_FLY = 0.00003; // ein Hauch über der Platte (3 nm wären 0,000003 mm – hier nur fürs Bild)
+export const HDD_FLY = 0.000003; // 3 nm in mm
 
 export const ANT = { x: 33, z: -24, r: 5.5 };
 
