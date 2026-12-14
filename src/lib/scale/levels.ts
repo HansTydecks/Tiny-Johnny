@@ -1,7 +1,7 @@
 /**
  * Alle Zoomstufen. z = log10(Sichtfeld in Metern): −0,3 ≈ 50 cm, −3 = 1 mm, −6 = 1 µm, −9 = 1 nm.
  *
- *  Mainboard ─┬─ CPU:  Chip → Kern → Kupferlagen → Transistoren (NAND) → Atome
+ *  Mainboard ─┬─ CPU:  Chip → Kern → Kupferlagen → Transistoren (NAND) → Nanosheet-Vergleich → Atome
  *             ├─ RAM:  Chip → Bank → Zellenfeld → Kondensatoren → Atome
  *             ├─ SSD:  Gehäuse mit Chipstapel → Speicherfeld → 3D-NAND-Block → Atome
  *             ├─ HDD:  Schreib-/Lesekopf → Datenspuren → Magnetkörner → Atome
@@ -14,8 +14,9 @@ import { buildBoard } from './builders/board';
 import { buildDieLevel, buildTexLevel } from './builders/chip';
 import { CPU_DIE, DRAM_DIE, GPU_DIE, NAND_DIE, findBlock, type Die } from './builders/dieshot';
 import { buildMetal, METAL_BOTTOM } from './builders/metal';
+import { buildNanosheet } from './builders/nanosheet';
 import { buildFinfet } from './builders/finfet';
-import { buildCapAtoms, buildFinAtoms, buildGrainAtoms, buildTrapAtoms } from './builders/atoms';
+import { buildChannelAtoms, buildCapAtoms, buildFinAtoms, buildGrainAtoms, buildTrapAtoms } from './builders/atoms';
 import { buildDramCells } from './builders/dram';
 import { buildNandPkg, buildNandStack, STACK_H, TOP_DIE_Y } from './builders/nand';
 import { buildHddGrains, buildHddSurface, buildHddTracks, GRAIN_TOP } from './builders/hdd';
@@ -107,7 +108,7 @@ export const LEVELS: LevelDef[] = [
     title: t('Prozessor-Chip', 'Processor die'),
     path: 'cpu',
     captions: [
-      { z: -1.55, text: t('Unter dem Metalldeckel liegt der eigentliche Chip: ein Stück Silizium, 24 × 11 mm, kaum dicker als ein Blatt Papier.', 'Under the metal lid sits the actual chip: a piece of silicon, 24 × 11 mm, barely thicker than a sheet of paper.') },
+      { z: -1.55, text: t('Unter dem Metalldeckel liegt der eigentliche Chip: ein Stück Silizium, 24 × 11 mm, im Modell 0,55 mm dick.', 'Under the metal lid sits the actual chip: a piece of silicon, 24 × 11 mm, 0.55 mm thick in this model.') },
       { z: -1.95, text: t('Der Chip liegt kopfüber im Gehäuse (Flip-Chip). Wir drehen ihn um – jetzt sieht man die Schaltungen.', 'The die sits upside down in the package (flip chip). We turn it over – now you can see the circuits.') },
       { z: -2.2, text: t('8 große und 16 kleine Kerne, dazwischen der L3-Cache, rechts die Grafikeinheit. Rund 20 Milliarden Transistoren.', '8 big and 16 small cores, the L3 cache in between, the graphics unit on the right. Around 20 billion transistors.') },
     ],
@@ -191,7 +192,7 @@ export const LEVELS: LevelDef[] = [
     title: t('Leiterbahnen', 'Interconnect'),
     captions: [
       { z: -3.35, text: t('Über den Transistoren liegen bis zu 17 Lagen aus Kupfer – hier ohne das Isoliermaterial dazwischen, wie unter dem Elektronenmikroskop.', 'Up to 17 copper layers sit above the transistors – shown here without the insulation in between, as under an electron microscope.') },
-      { z: -4.3, text: t('Je tiefer, desto feiner: Jede Lage ist etwa dreimal dünner als die darüber. Wir heben sie nacheinander ab.', 'The deeper, the finer: each layer is about three times thinner than the one above. We lift them off one by one.') },
+      { z: -4.3, text: t('Je tiefer, desto feiner: Die Leiterbahnen werden von Lage zu Lage schmaler. Wir heben die sechs Modelllagen nacheinander ab.', 'The deeper, the finer: wires get narrower from layer to layer. We lift off the six model layers one by one.') },
       { z: -5.2, text: t('Ein Bakterium (2 µm) ist hier schon größer als die Leitungen, über die die Signale laufen.', 'A bacterium (2 µm) is already larger than the wires that carry the signals.') },
     ],
     build: (ctx) => buildMetal(ctx, 9),
@@ -207,33 +208,51 @@ export const LEVELS: LevelDef[] = [
     catchR: 1.2e-6,
     pullR: 3e-6,
     view: { pitch: 48, yaw: -20 },
-    title: t('Transistoren', 'Transistors'),
+    title: t('FinFET', 'FinFET'),
     captions: [
       { z: -5.5, text: t('Ganz unten: die Transistoren. Senkrecht die Gates, darunter Finnen aus Silizium – 30 nm Abstand.', 'At the very bottom: the transistors. Gates running across, silicon fins underneath – 30 nm apart.') },
       { z: -6.2, text: t('Vier Transistoren bilden ein NAND-Gatter. Leuchtet ein Gate (blau), ist der Eingang 1. Der Ausgang (orange) ist nur 0, wenn beide Eingänge 1 sind.', 'Four transistors form a NAND gate. A glowing gate (blue) means input 1. The output (orange) is 0 only if both inputs are 1.') },
-      { z: -6.8, text: t('Strom fließt nur beim Umschalten – Elektronen durch die NMOS-, Löcher durch die PMOS-Transistoren. Ein Virus ist größer als das ganze Gatter.', 'Current flows only when switching – electrons through the NMOS, holes through the PMOS transistors. A virus is bigger than the whole gate.') },
+      { z: -6.52, text: t('Beim Umschalten lädt oder entlädt sich der Ausgang. Auch im Ruhezustand fließt ein kleiner Leckstrom.', 'Switching charges or discharges the output. A small leakage current persists even when the gate is idle.') },
     ],
     build: (ctx) => buildFinfet(ctx, 'nand', 5),
   },
   {
-    id: 'cpu.atoms',
+    id: 'cpu.gaa',
     parent: 'cpu.gates',
     unit: 1e-9,
     anchor: [0, 0, 0],
-    zIn: -7.3,
-    zCover: -7.85,
-    floor: -9.35,
+    zIn: -6.64,
+    zCover: -6.68,
+    floor: -8.1,
+    catchR: 110e-9,
+    pullR: 300e-9,
+    view: { pitch: 13, yaw: 28, minPitch: 0 },
+    title: t('Nanosheets', 'Nanosheets'),
+    captions: [
+      { z: -6.64, text: t('Zum Vergleich wechseln wir vom FinFET zu einem anderen Transistor. Sein Gate umschließt drei Siliziumschichten. Die vordere Hälfte des Gates ist entfernt.', 'For comparison, we switch from the FinFET to a different transistor. Its gate wraps around three silicon sheets. The front half of the gate is cut away.') },
+      { z: -7.18, text: t('Jeder türkisfarbene Kanal ist 20 nm breit und 5 nm dick. Das blaue Oxid isoliert ihn vom Gate. „2 nm“ bezeichnet eine Technologiegeneration, keine Gatelänge.', 'Each turquoise channel is 20 nm wide and 5 nm thick. Blue oxide insulates it from the gate. “2 nm” names a technology generation, not a gate length.') },
+    ],
+    build: buildNanosheet,
+  },
+  {
+    id: 'cpu.atoms',
+    parent: 'cpu.gaa',
+    unit: 1e-9,
+    anchor: [0, 0, 0],
+    zIn: -7.75,
+    zCover: -7.95,
+    floor: -9.24,
     catchR: 4e-9,
     pullR: 25e-9,
-    view: { pitch: 34, yaw: 28, minPitch: 4 },
+    view: { pitch: 9, yaw: 5, minPitch: 0 },
     title: t('Atome', 'Atoms'),
     captions: [
-      { z: -7.3, text: t('Wir schneiden das Gate auf und schauen in die Finne: ein Kristall aus Silizium-Atomen.', 'We cut the gate open and look into the fin: a crystal of silicon atoms.') },
-      { z: -8.0, text: t('Jedes Atom hat vier Nachbarn im Abstand von 0,235 nm. Darüber der Isolator aus Hafniumoxid – nur 1,5 nm dick.', 'Each atom has four neighbours 0.235 nm away. Above it the hafnium oxide insulator – only 1.5 nm thick.') },
-      { z: -8.7, text: t('Hier endet die Reise: Vom ganzen Mainboard bis hierher haben wir rund eine Milliarde Mal vergrößert.', 'The journey ends here: from the whole motherboard to this point we magnified about a billion times.') },
+      { z: -7.75, text: t('Im mittleren Kanal sehen wir jetzt das Kristallgitter von Silizium.', 'Inside the middle channel we can now see the silicon crystal lattice.') },
+      { z: -8.0, text: t('Im Kristallinneren hat jedes Siliziumatom vier nächste Nachbarn. Die Kugeln sind verkleinert, damit die Bindungen sichtbar bleiben.', 'Inside the crystal, each silicon atom has four nearest neighbours. The spheres are drawn smaller to reveal the bonds.') },
+      { z: -8.74, text: t('Alle fünf Atome sind Silizium. Um das grün markierte Atom bilden die vier Nachbarn ein Tetraeder. Bindungslänge 235 pm (0,235 nm), Winkel 109,5°.', 'All five atoms are silicon. Four neighbours form a tetrahedron around the atom highlighted in green. Each bond is 235 pm (0.235 nm) long. The angle between bonds is 109.5°.') },
     ],
     path: 'cpu',
-    build: buildFinAtoms,
+    build: buildChannelAtoms,
   },
 
   // ───────────────────────── RAM

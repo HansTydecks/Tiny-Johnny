@@ -7,7 +7,9 @@ import { t } from '../zoom';
 import { THREE, MAT, boxOn, canvasTex, inst, makeCanvas, noiseTex, phys, rng, std, type InstSpec } from './kit';
 import { hair, particle } from './life';
 
-const FLY_UM = 0.003;
+import { HDD_FLY } from './layout';
+
+const FLY_UM = HDD_FLY * 1000;
 
 /** Bit-Muster: Spur i, Position z (nm) → Magnetisierung ±1. Gleiches Muster für Spuren- und Kornansicht. */
 export function bitAt(track: number, zNm: number): number {

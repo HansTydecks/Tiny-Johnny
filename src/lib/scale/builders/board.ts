@@ -30,6 +30,7 @@ import {
   HDD,
   HDD_ARM_ANGLE,
   HDD_ARM_LEN,
+  HDD_FLY,
   HDD_PIVOT,
   HDD_SPINDLE,
   M2,
@@ -67,7 +68,7 @@ export function buildBoard(ctx: BuildCtx): Built {
   root.add(top);
   pick.push(top);
   const edge = std({ color: 0x2a2e27, roughness: 0.8 });
-  const body = mesh(new THREE.BoxGeometry(BOARD.w, BOARD.t, BOARD.d), edge, 0, -BOARD.t / 2 - 0.001, 0);
+  const body = mesh(new THREE.BoxGeometry(BOARD.w, BOARD.t, BOARD.d), edge, 0, -BOARD.t / 2 - 0.025, 0);
   root.add(body);
   // Boden-Schatten
   const sh = contactShadow(BOARD.w * 1.25, BOARD.d * 1.2, A, 0.75, -BOARD.t - 6);
@@ -76,6 +77,16 @@ export function buildBoard(ctx: BuildCtx): Built {
   sh2.position.x = HDD.x;
   sh2.position.z = HDD.z;
   root.add(sh2);
+
+  // Weiche Kontaktschatten auf der Lötstoppmaske, in Platinenkoordinaten.
+  for (const [x, z, w, d] of [
+    [CPU.x, CPU.z, 76, 80], [64, DIMM.z, 68, 172], [-24, M2.z, 106, 34],
+    [0, PCIE1_Z + 15, 320, 105], [-104, -85, 62, 156], [84, 74, 62, 68],
+  ]) {
+    const shadow = contactShadow(w, d, A, 0.86);
+    shadow.position.set(x, 0.012, z);
+    root.add(shadow);
+  }
 
   // Befestigungslöcher
   const ringMat = MAT.tin({ roughness: 0.35 });
@@ -515,8 +526,8 @@ export function buildBoard(ctx: BuildCtx): Built {
     cooler.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 1.6, 14), pipeMat));
   }
   // Abdeckung mit drei Lüfteröffnungen
-  const fanX = [GPU.x0 + 50, GPU.x0 + 138, GPU.x0 + 226];
-  const fanR = 44;
+  const fanX = [GPU.x0 + 47, GPU.x0 + 134, GPU.x0 + 221];
+  const fanR = 41;
   const shape = new THREE.Shape();
   const sw = gLen - 2;
   const sh0 = gH + 2;
@@ -543,7 +554,7 @@ export function buildBoard(ctx: BuildCtx): Built {
   cooler.add(mesh(new THREE.BoxGeometry(gLen - 30, 1.2, 0.6), accent, gcx + 10, GPU.y1 - 3, front + 38.6));
   // Lüfter
   const fans: THREE.Group[] = [];
-  const bladeMat = MAT.plastic(0x16171a, { roughness: 0.4 });
+  const bladeMat = MAT.plastic(0x253446, { roughness: 0.32 });
   const hubTex = textTex(['TJ'], { w: 128, h: 128, color: '#d0d3d8', bg: '#202226', aniso: A });
   for (const fx of fanX) {
     const fan = new THREE.Group();
@@ -551,23 +562,21 @@ export function buildBoard(ctx: BuildCtx): Built {
     hub.rotation.x = Math.PI / 2;
     fan.add(hub);
     for (let b = 0; b < 11; b++) {
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(30, 0.9, 13, 6, 1, 1), bladeMat);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(25, 1, 14, 12, 1, 1), bladeMat);
       const p = bl.geometry.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i);
-        p.setZ(i, p.getZ(i) + Math.pow((x + 15) / 30, 2) * 4);
+        const u = (x + 12.5) / 25;
+        p.setZ(i, p.getZ(i) * (0.54 + 0.54 * u) + 7 * u * u);
+        p.setY(i, p.getY(i) + 1.8 * Math.sin(Math.PI * u));
       }
       bl.geometry.computeVertexNormals();
       const holder = new THREE.Group();
-      bl.position.x = 29;
-      bl.rotation.x = 0.5;
+      bl.position.x = 26;
+      bl.rotation.x = 1.15;
       holder.add(bl);
       holder.rotation.z = (b / 11) * Math.PI * 2;
-      holder.rotation.x = Math.PI / 2;
-      const h2 = new THREE.Group();
-      h2.add(holder);
-      h2.rotation.x = -Math.PI / 2;
-      fan.add(h2);
+      fan.add(holder);
     }
     const ring = new THREE.Mesh(new THREE.TorusGeometry(fanR + 0.5, 0.8, 8, 96), gun);
     fan.add(ring);
@@ -576,7 +585,7 @@ export function buildBoard(ctx: BuildCtx): Built {
     fans.push(fan);
   }
   anims.push((f) => {
-    const sp = f.reduced ? 2 : 9;
+    const sp = f.reduced ? 0 : 9;
     fans.forEach((fan, i) => (fan.rotation.z -= f.dt * sp * (1 + i * 0.03)));
     const k = f.near('gpu.die') * smoothstep(-0.85, -1.45, f.z);
     cooler.position.z = k * 90;
@@ -614,7 +623,7 @@ export function buildBoard(ctx: BuildCtx): Built {
   const platters = new THREE.Group();
   platters.position.set(HDD_SPINDLE.x, 0, HDD_SPINDLE.z);
   hdd.add(platters);
-  const platMat = phys({ color: 0xb9bec6, metalness: 1, roughness: 0.1, anisotropy: 0.6, clearcoat: 0.2, envMapIntensity: 0.4 });
+  const platMat = phys({ color: 0xb9bec6, metalness: 1, roughness: 0.1, anisotropy: 0.6, clearcoat: 0.2, envMapIntensity: 0.95 });
   for (const py of [HDD.platterY - 1.27, HDD.platterY - 6]) {
     const pl = new THREE.Mesh(new THREE.CylinderGeometry(HDD.platterR, HDD.platterR, 1.27, 128), platMat);
     pl.position.y = py + 0.635;
@@ -674,7 +683,7 @@ export function buildBoard(ctx: BuildCtx): Built {
   susp.rotation.x = -Math.atan2(1.1, HDD_ARM_LEN - 42);
   arm.add(susp);
   const slider = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.23, 0.85), std({ color: 0x3a3d42, metalness: 0.3, roughness: 0.35 }));
-  slider.position.set(0, HDD.platterY + 0.115 + 0.002, -HDD_ARM_LEN);
+  slider.position.set(0, HDD.platterY + 0.115 + HDD_FLY, -HDD_ARM_LEN);
   arm.add(slider);
   // Schwingspule und Magnet
   const coilShape = new THREE.Shape();
@@ -707,10 +716,10 @@ export function buildBoard(ctx: BuildCtx): Built {
   let armGoal = HDD_ARM_ANGLE;
   let seekT = 0;
   anims.push((f) => {
-    platters.rotation.y -= f.dt * (f.reduced ? 0.6 : 2 * Math.PI * 0.9);
+    platters.rotation.y -= f.dt * (f.reduced ? 0 : 2 * Math.PI * 0.9);
     const near = f.near('hdd.surface');
     seekT -= f.dt;
-    if (near > 0.02) armGoal = HDD_ARM_ANGLE;
+    if (f.reduced || near > 0.02) armGoal = HDD_ARM_ANGLE;
     else if (seekT <= 0) {
       seekT = r.range(0.45, 1.3);
       armGoal = HDD_ARM_ANGLE + r.range(-0.2, 0.24);
@@ -791,12 +800,12 @@ export function buildBoard(ctx: BuildCtx): Built {
   const L = (pos: [number, number, number], de: string, en: string, size: number | undefined, zMax: number, zMin: number, kind: 'part' | 'life' = 'part', live?: () => [number, number, number]) =>
     labels.push({ pos, text: t(de, en), size, zMax, zMin, kind, live });
   L([CPU.x, 10, CPU.z], 'Prozessor (CPU)', 'Processor (CPU)', 0.045, 0.1, -1.25);
-  L([DIMM.slotsX[1], 36, DIMM.z + 48], 'Arbeitsspeicher (RAM)', 'Memory (RAM)', 0.13335, 0.1, -1.1);
-  L([M2.x0 + 46, 5, M2.z], 'SSD (M.2)', 'SSD (M.2)', 0.08, 0.1, -1.2);
+  L([DIMM.slotsX[1], 36, DIMM.z - 32], 'Arbeitsspeicher (RAM)', 'Memory (RAM)', 0.13335, 0.1, -1.1);
+  L([M2.x0 + 12, 5, M2.z], 'SSD (M.2)', 'SSD (M.2)', 0.08, -0.58, -1.2);
   L([40, GPU.y1 + 6, PCIE1_Z + 30], 'Grafikkarte (GPU)', 'Graphics card (GPU)', 0.267, 0.1, -0.9);
   L([HDD.x, HDD.h + 4, HDD.z + 52], 'Festplatte (HDD) · 3,5″', 'Hard disk (HDD) · 3.5″', 0.147, 0.1, -1.15);
-  L([-11, 32, -128], 'Spannungswandler', 'Voltage regulators', undefined, -0.35, -1.3);
-  L([88, 11, 72], 'Chipsatz', 'Chipset', undefined, -0.4, -1.3);
+  L([-11, 32, -128], 'Spannungswandler', 'Voltage regulators', undefined, -0.62, -1.3);
+  L([88, 11, 72], 'Chipsatz', 'Chipset', undefined, -0.62, -1.3);
   L([40, 6, 125], 'CMOS-Batterie', 'CMOS battery', 0.02, -0.55, -1.5);
   L([-6, 8, -101], 'Kondensatoren', 'Capacitors', 0.008, -0.8, -1.6);
   L([HDD.x + HDD_SPINDLE.x, HDD.platterY + 3, HDD.z + HDD_SPINDLE.z - 30], 'Magnetscheibe · 7200 U/min', 'Magnetic platter · 7200 rpm', 0.095, -0.6, -1.5);

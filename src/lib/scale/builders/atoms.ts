@@ -1,7 +1,7 @@
 /** Die tiefsten Ebenen: einzelne Atome in Transistor, Kondensator, Speicherzelle und Magnetkorn (Einheit: nm). */
 import type { Built, BuildCtx, Frame, LabelDef } from '../types';
-import { t } from '../zoom';
-import { THREE, rng } from './kit';
+import { smoothstep, t } from '../zoom';
+import { THREE, rng, setFade } from './kit';
 import { amorphous, bcc, diamond, electrons, fluorite, hcp, renderAtoms, rocksalt, tickAtoms, type Atom, type El } from './lattice';
 import { water } from './life';
 
@@ -64,7 +64,7 @@ export function buildFinAtoms(_ctx: BuildCtx): Built {
     { pos: [2.6, 2.1, 0], text: t('Hafniumoxid – Isolator, nur 1,5 nm dick', 'Hafnium oxide – insulator, only 1.5 nm thick'), zMax: -7.6, zMin: -8.7 },
     { pos: [-3, 0.4, 4.0], text: t('Siliziumoxid', 'Silicon oxide'), zMax: -8.2, zMin: -9.0 },
     { pos: [0, -2.5, 0], text: t('Elektronen', 'Electrons'), zMax: -7.9, zMin: -9.1, live: () => live },
-    { pos: [0, 0, 0], text: t('Die Finne ist nur ≈ 13 Atome breit', 'The fin is only ≈ 13 atoms wide'), size: 7e-9, zMax: -7.3, zMin: -7.9 },
+    { pos: [0, 0, 0], text: t('Finnenbreite', 'Fin width'), size: 7e-9, zMax: -7.3, zMin: -7.9 },
   );
   withWater(root, anims, labels, [2.4, 3.2, 1.8]);
   return { root, labels, pick: [pickPlane(20)], update: (f) => anims.forEach((a) => a(f)) };
@@ -196,4 +196,35 @@ function pickPlane(size: number, z?: number) {
   if (z === undefined) m.rotation.x = -Math.PI / 2;
   else m.position.z = z;
   return m;
+}
+
+/** Ausschnitt im Inneren des mittleren Si-Kanals, Maße in nm. */
+export function buildChannelAtoms(): Built {
+  const root = new THREE.Group();
+  // Faceted sample cut from the bulk. Do not put the camera inside a
+  // full 20 nm sheet or draw thousands of occluded bonds behind it.
+  const atoms = diamond({ x: [-1.4, 1.4], y: [-1.4, 1.4], z: [-1.4, 1.4] })
+    .filter(({ p }) => p.manhattanLength() < 2.25);
+  const bonds: { a: El; b: El; max: number }[] = [{ a: 'Si', b: 'Si', max: 0.25 }];
+  // Keep the five positions identical as the surrounding lattice falls away.
+  const crystal = renderAtoms(atoms, { bonds, jitter: 0, detail: 2 });
+  const shell = renderAtoms(atoms.filter(a => a.p.length() < 0.62), { bonds, jitter: 0, detail: 4 });
+  const centre = atoms.filter(a => a.p.length() < 0.25);
+  const focus = renderAtoms(centre, { bonds, jitter: 0, detail: 10 });
+  const spheres = focus.children[0] as THREE.InstancedMesh;
+  centre.forEach((a, i) => spheres.setColorAt(i, new THREE.Color(a.p.lengthSq() === 0 ? 0x32ffff : 0xffffff)));
+  root.add(crystal, shell, focus);
+  return {
+    root,
+    update(f) {
+      const cut = smoothstep(-8.35, -8.52, f.z);
+      const reveal = smoothstep(-8.65, -8.8, f.z);
+      crystal.visible = cut < 1;
+      shell.visible = cut > 0 && reveal < 1;
+      setFade(shell, cut * (1 - reveal));
+      focus.visible = reveal > 0;
+      setFade(crystal, 1 - cut);
+      setFade(focus, reveal);
+    },
+  };
 }

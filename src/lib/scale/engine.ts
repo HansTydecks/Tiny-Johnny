@@ -27,6 +27,8 @@ import {
   type Lang,
 } from './zoom';
 
+import { OVERVIEW } from './ui';
+
 const VFOV = 38;
 const Z_MAX = 0.02;
 const DEG = Math.PI / 180;
@@ -35,6 +37,7 @@ export interface HudLabel {
   key: string;
   x: number;
   y: number;
+  flip: boolean;
   text: I18n;
   size?: number;
   kind: 'part' | 'life';
@@ -70,6 +73,7 @@ interface Level {
   built: Built | null;
   scene: THREE.Scene | null;
   holder: THREE.Group | null;
+  shadowKey?: THREE.DirectionalLight;
   mats: Mat[];
   alpha: number;
   lastUsed: number;
@@ -93,11 +97,11 @@ export class ScaleEngine {
   private aniso: number;
 
   // Kamera (doppelt genau, Meter)
-  private target = new THREE.Vector3(0.03, 0, 0.0);
-  z = -0.38;
+  private target = new THREE.Vector3(0.06, 0, 0.024);
+  z = Math.log10(OVERVIEW);
   private zVel = 0;
-  private yaw = 2.7;
-  private pitch = 52 * DEG;
+  private yaw = -0.23;
+  private pitch = 78 * DEG;
   private frameQ = new THREE.Quaternion();
   private camPos = v3();
   private camQ = new THREE.Quaternion();
@@ -108,9 +112,8 @@ export class ScaleEngine {
   private candW = 0;
   private zoomPoint: THREE.Vector3 | null = null;
   private pointer = { x: 0, y: 0, inside: false };
-  private lastUser = -1e9;
   private lastDrag = -1e9;
-  private viewGoal: { pitch?: number; yaw?: number } = { pitch: 52 * DEG, yaw: 2.7 };
+  private viewGoal: { pitch?: number; yaw?: number } = { pitch: 78 * DEG, yaw: -0.23 };
   private viewFor = '';
   private auto: Auto = null;
   private t = 0;
@@ -135,7 +138,9 @@ export class ScaleEngine {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.91;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.autoClear = false;
     this.renderer.setClearColor(0x000000, 0);
     this.aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -225,14 +230,28 @@ export class ScaleEngine {
     const built = l.def.build({ aniso: this.aniso, anchor: l.anchor });
     const scene = new THREE.Scene();
     scene.environment = this.env;
-    scene.environmentIntensity = 0.9;
+    scene.environmentIntensity = 0.48;
     const hemi = new THREE.HemisphereLight(0xe6eeff, 0x1c2030, 0.55);
-    const key = new THREE.DirectionalLight(0xfff1e0, 2.1);
-    key.position.set(0.6, 1.4, 0.9);
-    const rim = new THREE.DirectionalLight(0x9fc4ff, 0.9);
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.45);
+    key.position.set(0.85, 1.2, 0.55);
+    const rim = new THREE.DirectionalLight(0x88ccff, 1.65);
     rim.position.set(-1.2, 0.5, -0.9);
     scene.add(hemi, key, rim);
-    scene.fog = new THREE.Fog(this.bgCol.getHex(), 5, 22);
+    // Keep shadow passes on small scenes. Dense atomic and wire arrays
+    // use the environment map alone for indirect light.
+    if (l === this.root || l.def.id === 'cpu.gaa') {
+      l.shadowKey = key;
+      key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.bias = -0.00035;
+      key.shadow.normalBias = 0.0007;
+      key.shadow.radius = 2;
+      const camera = key.shadow.camera;
+      Object.assign(camera, { left: -0.68, right: 0.68, bottom: -0.68, top: 0.68, near: 0.05, far: 3.5 });
+      camera.updateProjectionMatrix();
+      scene.add(key.target);
+    }
+    scene.fog = new THREE.Fog(this.bgCol.getHex(), 1.3, 4.2);
     const holder = new THREE.Group();
     holder.matrixAutoUpdate = true;
     holder.add(built.root);
@@ -242,6 +261,10 @@ export class ScaleEngine {
     holder.traverse((o) => {
       const mm = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       if (!mm) return;
+      if (l.shadowKey && o instanceof THREE.Mesh) {
+        o.receiveShadow = true;
+        o.castShadow = !Array.isArray(mm) && mm.visible && !mm.transparent && !(o instanceof THREE.InstancedMesh);
+      }
       for (const m of Array.isArray(mm) ? mm : [mm]) {
         if (seen.has(m)) continue;
         seen.add(m);
@@ -258,9 +281,12 @@ export class ScaleEngine {
 
   private disposeLevel(l: Level) {
     if (!l.built) return;
+    l.shadowKey?.shadow.dispose();
+    l.shadowKey = undefined;
     l.built.dispose?.();
     l.holder?.traverse((o) => {
       const m = o as THREE.Mesh;
+      if (m instanceof THREE.InstancedMesh) m.dispose();
       m.geometry?.dispose?.();
       const mm = m.material as THREE.Material | THREE.Material[] | undefined;
       if (mm)
@@ -355,7 +381,7 @@ export class ScaleEngine {
     this.on(c, 'contextmenu', (e: Event) => e.preventDefault());
     this.on(window, 'keydown', (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || document.querySelector('dialog[open]')) return;
       let used = true;
       if (e.key === '+' || e.key === '=' || e.key === 'PageDown') this.keyZoom(-1);
       else if (e.key === '-' || e.key === '_' || e.key === 'PageUp') this.keyZoom(1);
@@ -363,7 +389,11 @@ export class ScaleEngine {
       else if (e.key === 'ArrowRight') this.yaw -= 0.12;
       else if (e.key === 'ArrowUp') this.pitch = clamp(this.pitch + 0.08, this.minPitch(), 89.5 * DEG);
       else if (e.key === 'ArrowDown') this.pitch = clamp(this.pitch - 0.08, this.minPitch(), 89.5 * DEG);
-      else if (e.key === 'Escape') this.up();
+      else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.up();
+        return;
+      }
       else used = false;
       if (used) {
         e.preventDefault();
@@ -379,7 +409,6 @@ export class ScaleEngine {
   }
 
   private userAct() {
-    this.lastUser = this.t;
     this.auto = null;
     this.touched = true;
   }
@@ -434,6 +463,9 @@ export class ScaleEngine {
       path.unshift(l.def.id);
       l = l.parent;
     }
+    const leaf = this.levels.get(leafId);
+    if (!leaf) return;
+    if (this.chain.at(-1) === leaf && this.z <= leaf.def.floor + 0.13) this.inspect(this.root.def.id, OVERVIEW);
     this.auto = { kind: 'dive', path };
     this.zVel = 0;
     this.touched = true;
@@ -442,10 +474,32 @@ export class ScaleEngine {
   flyTo(id: string) {
     const l = this.levels.get(id);
     if (!l) return;
-    const z = l === this.root ? -0.38 : l.def.zIn - 0.55;
+    const z = l === this.root ? Math.log10(OVERVIEW) : l.def.zIn - 0.55;
     this.auto = { kind: 'to', id, z };
     this.zVel = 0;
     this.touched = true;
+  }
+
+  pause() {
+    this.userAct();
+    this.zVel = 0;
+  }
+
+  /** Select a specimen without traversing or building the intervening scenes. */
+  inspect(id: string, span: number) {
+    const l = this.levels.get(id);
+    if (!l) return;
+    this.pause();
+    this.zoomPoint = null;
+    this.z = Math.log10(span);
+    this.target.copy(l.pos);
+    if (l === this.root) this.target.set(0.06, 0, 0.024);
+    let frame = l;
+    while (frame.parent && !frame.def.frame) frame = frame.parent;
+    this.frameQ.copy(frame.quat);
+    this.pitch = (l.def.view?.pitch ?? 78) * DEG;
+    this.yaw = l.def.view?.yaw === undefined ? -0.23 : l.def.view.yaw * DEG;
+    this.chainUpdate();
   }
 
   up() {
@@ -602,7 +656,7 @@ export class ScaleEngine {
 
     // ── Zoom-Physik
     const dens = this.densityNow();
-    const friction = 5.2 * (1 + 1.3 * (1 - dens));
+    const friction = this.auto ? 1.8 : 5.2 * (1 + 1.3 * (1 - dens));
     const st = stepZoom(this.z, this.zVel, dt, this.floorNow(), Z_MAX, friction);
     const dz = st.z - this.z;
     this.zVel = st.vel;
@@ -649,7 +703,7 @@ export class ScaleEngine {
     this.frameQ.slerp(goalQ, 1 - Math.exp(-dt * 2.4));
 
     // Lieblingsblickwinkel der Ebene
-    const viewLevel = this.cand && this.candW > 0.55 && this.cand.def.view ? this.cand : deep;
+    const viewLevel = this.cand && this.candW > 0.85 && this.cand.def.view ? this.cand : deep;
     if (viewLevel.def.id !== this.viewFor) {
       this.viewFor = viewLevel.def.id;
       if (viewLevel.def.view) this.viewGoal = { pitch: (viewLevel.def.view.pitch ?? 60) * DEG, yaw: viewLevel.def.view.yaw !== undefined ? viewLevel.def.view.yaw * DEG : undefined };
@@ -659,8 +713,6 @@ export class ScaleEngine {
     if (free && this.viewGoal.pitch !== undefined) this.pitch = damp(this.pitch, this.viewGoal.pitch, 1.1, dt);
     if (free && this.viewGoal.yaw !== undefined) this.yaw = dampAngle(this.yaw, this.viewGoal.yaw, 0.9, dt);
     this.pitch = clamp(this.pitch, this.minPitch(), 89.5 * DEG);
-    // Drehteller in der Übersicht
-    if (!this.reduced && deep === this.root && this.z > -0.9 && this.t - this.lastUser > 7 && !this.auto) this.yaw += dt * 0.045;
 
     // ── Kamera
     const W = Math.pow(10, this.z);
@@ -685,7 +737,7 @@ export class ScaleEngine {
     }
     // Kandidat vorbauen, damit das Erscheinen nicht ruckelt
     let builtThisFrame = 0;
-    if (this.cand && this.candW > 0 && !this.cand.built && !silent) {
+    if (this.cand && this.candW > 0 && !this.cand.built && !silent && deep.built) {
       this.ensureBuilt(this.cand);
       builtThisFrame++;
     }
@@ -702,7 +754,7 @@ export class ScaleEngine {
       l.alpha = a;
       if (a < 0.002) continue;
       if (!l.built) {
-        if (builtThisFrame > 0 && !silent && l !== this.root) continue;
+        if (builtThisFrame > 0 && !silent && rendered.length > 0) continue;
         this.ensureBuilt(l);
         builtThisFrame++;
       }
@@ -713,6 +765,12 @@ export class ScaleEngine {
       hold.quaternion.copy(l.quat);
       hold.scale.setScalar(s);
       hold.updateMatrixWorld(true);
+      if (l.shadowKey) {
+        const light = l.shadowKey;
+        light.target.position.copy(this.target).sub(this.camPos).divideScalar(this.dist);
+        light.position.set(0.85, 1.2, 0.55).add(light.target.position);
+        light.shadow.intensity = smoothstep(0.56, 1, a) * (l === this.root ? smoothstep(-1.32, -0.83, this.z) : 1);
+      }
       const camL = this.toLocal(l, this.camPos);
       const tgtL = this.toLocal(l, this.target);
       const f: Frame = { t: this.t, dt, z: this.z, alpha: a, near: nearFn, cam: camL, target: tgtL, reduced: this.reduced, lang: this.lang };
@@ -752,12 +810,13 @@ export class ScaleEngine {
     const a = this.auto!;
     if (a.kind === 'to') {
       const l = this.levels.get(a.id)!;
-      const goal = l === this.root ? new THREE.Vector3(0.03, 0, 0) : l.pos;
+      const goal = l === this.root ? new THREE.Vector3(0.06, 0, 0.024) : l.pos;
       this.target.lerp(goal, 1 - Math.exp(-dt * 2.2));
       const dzv = (a.z - this.z) * 1.8;
       this.zVel = clamp(dzv, -1.2, 1.6);
       if (l === this.root) {
-        this.pitch = damp(this.pitch, 52 * DEG, 1.5, dt);
+        this.yaw = dampAngle(this.yaw, -0.23, 1.5, dt);
+        this.pitch = damp(this.pitch, 78 * DEG, 1.5, dt);
       }
       if (Math.abs(a.z - this.z) < 0.02 && this.target.distanceTo(goal) < Math.pow(10, this.z) * 0.02) this.auto = null;
       return;
@@ -780,10 +839,11 @@ export class ScaleEngine {
       if (d > next.def.catchR * 0.3) this.target.lerp(next.pos, 1 - Math.exp(-dt * 1.6));
       if (d > next.def.catchR * 0.6 && this.z < next.def.zIn + 0.15) goalVel = 0;
     } else if (this.z <= leaf.def.floor + 0.12) {
+      this.zVel = 0;
       this.auto = null;
       return;
     }
-    this.zVel = damp(this.zVel, goalVel, 2.5, dt);
+    this.zVel = damp(this.zVel, goalVel, 3.2, dt);
   }
 
   private quality = 1;
@@ -822,12 +882,16 @@ export class ScaleEngine {
     return new THREE.Color(z > s[0][0] ? s[0][1] : s[s.length - 1][1]);
   }
 
+  private measure = document.createElement('canvas').getContext('2d')!;
+
   private emit(rendered: Level[]) {
     const W = Math.pow(10, this.z);
     const short = Math.min(this.w, this.h);
     const pxPerM = short / W;
-    const m = niceLength((Math.min(this.w, 520) * 0.32) / pxPerM);
+    const barLimit = this.w <= 560 ? Math.min(this.w * 0.27, this.w - 226) : Math.min(this.w, 520) * 0.32;
+    const m = niceLength(Math.max(32, barLimit) / pxPerM);
     const labels: HudLabel[] = [];
+    const boxes: { left: number; right: number; y: number }[] = [];
     const v = new THREE.Vector3();
     for (const l of rendered) {
       if (!l.built?.labels || l.alpha < 0.35) continue;
@@ -839,10 +903,20 @@ export class ScaleEngine {
         v.project(this.camera);
         if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 0.96 || Math.abs(v.y) > 0.93) return;
         const za = smoothstep(lb.zMax + 0.15, lb.zMax - 0.05, this.z) * smoothstep(lb.zMin - 0.15, lb.zMin + 0.05, this.z);
+        const x = ((v.x + 1) / 2) * this.w;
+        const y = ((1 - v.y) / 2) * this.h;
+        this.measure.font = 'bold 14px Arial';
+        const text = lb.text[this.lang] + (lb.size ? ' · ' + formatLength(lb.size, this.lang) : '');
+        const width = this.measure.measureText(text).width + 34;
+        const flip = x + width > this.w - 8;
+        const left = flip ? x - width : x;
+        const right = left + width;
+        if (za < 0.05 || left < 6 || y < 58 || y > this.h - 84) return;
+        if (boxes.some(b => Math.abs(b.y - y) < 32 && left < b.right && right > b.left)) return;
+        boxes.push({ left, right, y });
         labels.push({
           key: `${l.def.id}:${i}`,
-          x: ((v.x + 1) / 2) * this.w,
-          y: ((1 - v.y) / 2) * this.h,
+          x, y, flip,
           text: lb.text,
           size: lb.size,
           kind: lb.kind ?? 'part',
@@ -857,7 +931,7 @@ export class ScaleEngine {
       z: this.z,
       fov: W,
       bar: { px: m * pxPerM, m },
-      chain: this.chain.filter((l) => l.alpha > 0.3 || l === this.root).map((l) => ({ id: l.def.id, title: l.def.title })),
+      chain: this.chain.slice(0, this.chain.indexOf(deep) + 1).map((l) => ({ id: l.def.id, title: l.def.title })),
       caption: cap?.text ?? null,
       captionKey: `${deep.def.id}:${cap?.z ?? ''}`,
       labels,

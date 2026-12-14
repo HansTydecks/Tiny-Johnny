@@ -8,7 +8,7 @@ export type El = 'Si' | 'O' | 'Hf' | 'Ti' | 'N' | 'Zr' | 'Co' | 'Pt' | 'Cr' | 'W
 /** Darstellungsradien (nm) – etwa 60 % der kovalenten Radien, damit die Bindungen sichtbar bleiben */
 export const RADIUS: Record<El, number> = { Si: 0.075, O: 0.052, Hf: 0.1, Ti: 0.085, N: 0.05, Zr: 0.095, Co: 0.085, Pt: 0.095, Cr: 0.085, W: 0.09, Cu: 0.08, H: 0.035 };
 /** Farben nach der üblichen CPK-Konvention */
-export const COLOR: Record<El, number> = { Si: 0xd9a77a, O: 0xff3d3d, Hf: 0x4dc2ff, Ti: 0xbfc2c7, N: 0x3a5cff, Zr: 0x7fe0d6, Co: 0xf07fa0, Pt: 0xd8d8e6, Cr: 0x8a99c7, W: 0x2194d6, Cu: 0xc88033, H: 0xf5f5f5 };
+export const COLOR: Record<El, number> = { Si: 0xed9954, O: 0xff3d3d, Hf: 0x4dc2ff, Ti: 0xbfc2c7, N: 0x3a5cff, Zr: 0x7fe0d6, Co: 0xf07fa0, Pt: 0xd8d8e6, Cr: 0x8a99c7, W: 0x2194d6, Cu: 0xc88033, H: 0xf5f5f5 };
 
 export interface Atom {
   p: THREE.Vector3;
@@ -166,7 +166,7 @@ export function renderAtoms(atoms: Atom[], opts: { bonds?: { a: El; b: El; max: 
             }
           }
     });
-    g.add(inst(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), phys({ color: 0xcfd6e0, roughness: 0.4, clearcoat: 0.3 }), bonds));
+    g.add(inst(new THREE.CylinderGeometry(1, 1, 1, 12, 1, true), phys({ color: 0x849bbc, roughness: 0.4, clearcoat: 0.3 }), bonds));
   }
   return g;
 }
@@ -202,3 +202,4 @@ export function glowSprite(color = 0x7fd4ff): THREE.SpriteMaterial {
   const tx = new THREE.CanvasTexture(cv);
   return new THREE.SpriteMaterial({ map: tx, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 }
+
